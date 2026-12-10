@@ -412,7 +412,6 @@ details p { margin-top: 12px; padding: 16px 18px; border-radius: 14px; backgroun
 }
 @media (max-width: 720px) {
   .hero { padding-top: 120px; min-height: auto; }
-  .hero-in { padding-top: 250px; }
   .hud, .hud.hd1 { display: none; }
   .quick-btn b { font-size: 14px; }
   .hero-cta .btn { flex: 1 1 100%; }
@@ -432,6 +431,21 @@ details p { margin-top: 12px; padding: 16px 18px; border-radius: 14px; backgroun
   .drawer-cta { grid-template-columns: 1fr; }
   .dock { right: 12px; bottom: 12px; }
   .dock-btn { width: 50px; height: 50px; }
+}
+/* 3D network layouts (kept in step with assets/js/network3d.js) */
+@media (max-width: 1080px) and (orientation: portrait) {
+  /* phones & tablets held upright: the network gets its own band above the name */
+  .hero { min-height: auto; padding-top: 110px; }
+  .hero-in { padding-top: clamp(220px, 50vw, 400px); }
+  .hud, .hud.hd1 { display: none; }
+}
+@media (max-width: 1080px) and (orientation: landscape), (max-height: 560px) and (orientation: landscape) {
+  /* phones & small tablets on their side: text left, network right */
+  .hero { min-height: auto; padding-top: 104px; }
+  .hero-in > * { max-width: 56%; }
+  .hero-title { font-size: clamp(38px, 6.4vw, 72px); }
+  .hero-cta .btn { flex: 0 1 auto; }
+  .hud, .hud.hd1 { display: none; }
 }
 @media (max-width: 380px) {
   .hero-title { font-size: 44px; }

@@ -10,7 +10,7 @@ function hasWebGL() { try { const c = document.createElement("canvas"); return !
 if (canvas && hasWebGL()) { try { init(); } catch (e) { console.warn("3D disabled:", e); } }
 
 function init() {
-  const mobile = innerWidth < 720;
+  const mobile = Math.min(innerWidth, innerHeight) < 720; // phones, in either orientation
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 1.75));
   const scene = new THREE.Scene();
@@ -100,27 +100,55 @@ function init() {
   const dust = new THREE.Points(dGeo, new THREE.PointsMaterial({ color: 0x9fb3ff, size: 0.035, transparent: true, opacity: 0.55, depthWrite: false }));
   scene.add(dust);
 
-  /* ---------- layout ---------- */
+  /* ---------- layout (responsive) ----------
+     Fits the network to the space it is given, measured from the real node extents,
+     so it never spills off-screen on phones, tablets, landscape or desktop. */
+  let maxR = 0; nodes.forEach((n) => { maxR = Math.max(maxR, Math.hypot(n.pos.y, n.pos.z / 0.75)); });
+  const halfW = Math.hypot(spanX / 2, maxR * 0.75) * 1.04; // widest it gets while rotating
+  const halfH = maxR * 1.12;                                 // tallest it gets (incl. glow + tilt)
+  const bandMQ = matchMedia("(max-width: 1080px) and (orientation: portrait)");
+  const sideMQ = matchMedia("(max-width: 1080px) and (orientation: landscape), (max-height: 560px) and (orientation: landscape)");
+  const heroIn = hero.querySelector(".hero-in");
   let baseY = 0;
   function resize() {
     const w = hero.clientWidth, h = hero.clientHeight;
+    if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix();
     const visH = 2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const visW = visH * camera.aspect;
-    if (w > 1080) { root.position.set(visW * 0.2, 0.4, 0); root.scale.setScalar(Math.min(1, visW / 26)); baseY = 0.4; }
-    else if (w > 720) { root.position.set(visW * 0.16, visH * 0.2, -2); root.scale.setScalar(0.75); baseY = visH * 0.2; }
-    else { // phone: network sits above the name
-      baseY = (0.5 - 190 / h) * visH; root.position.set(0, baseY, 0);
-      root.scale.setScalar(Math.min((visW * 0.92) / spanX, ((250 / h) * visH) / 5.2));
+    const u = visH / h; // world units per CSS pixel
+    const toX = (px) => (px / w - 0.5) * visW, toY = (py) => (0.5 - py / h) * visH;
+    let cx, cy, s;
+    if (bandMQ.matches) {
+      // portrait phone / tablet: the network gets its own band above the name
+      const band = heroIn ? parseFloat(getComputedStyle(heroIn).paddingTop) || 250 : 250;
+      const top = heroIn ? heroIn.offsetTop : 120;
+      cx = w / 2; cy = top + band / 2;
+      s = Math.min((w * 0.92 * u) / (2 * halfW), (band * 0.95 * u) / (2 * halfH));
+    } else if (sideMQ.matches) {
+      // landscape phone / small tablet: network on the right, text on the left
+      const vh = Math.min(h, innerHeight), top = 84;
+      cx = w * 0.77; cy = (top + vh) / 2;
+      s = Math.min((w * 0.42 * u) / (2 * halfW), ((vh - top - 16) * u) / (2 * halfH));
+    } else {
+      // desktop: network to the right of the name, fitted to the visible screen
+      const vh = Math.min(h, innerHeight);
+      cx = w * 0.71; cy = vh * 0.5;
+      s = Math.min(1, (w * 0.5 * u) / (2 * halfW), (vh * 0.8 * u) / (2 * halfH));
     }
+    baseY = toY(cy);
+    root.position.set(toX(cx), baseY, 0);
+    root.scale.setScalar(s);
     renderer.render(scene, camera);
   }
+  bandMQ.addEventListener?.("change", resize); sideMQ.addEventListener?.("change", resize);
+  addEventListener("orientationchange", () => setTimeout(resize, 250));
   new ResizeObserver(resize).observe(hero); resize();
 
   /* ---------- interaction ---------- */
   const tilt = { x: 0, y: 0 }, cur = { x: 0, y: 0 };
-  addEventListener("pointermove", (e) => { tilt.x = e.clientX / innerWidth - .5; tilt.y = e.clientY / innerHeight - .5; }, { passive: true });
+  addEventListener("pointermove", (e) => { if (e.pointerType === "touch" && !e.isPrimary) return; tilt.x = e.clientX / innerWidth - .5; tilt.y = e.clientY / innerHeight - .5; }, { passive: true });
   let scrollP = 0;
   addEventListener("scroll", () => { scrollP = Math.min(scrollY / innerHeight, 1.2); }, { passive: true });
 
@@ -159,7 +187,7 @@ function init() {
     net.rotation.y = Math.sin(time * 0.18) * 0.55 + cur.x * 0.6 + scrollP * 0.8;
     net.rotation.x = Math.sin(time * 0.13) * 0.12 + cur.y * 0.3;
     dust.rotation.y = time * 0.01 + cur.x * 0.08;
-    root.position.y += (baseY + Math.sin(time * 0.7) * 0.08 + scrollP * 1.5 - root.position.y) * 0.1;
+    root.position.y += (baseY + Math.sin(time * 0.7) * 0.08 + scrollP * 1.5 * root.scale.x - root.position.y) * 0.1;
     const lossEl = document.querySelector("[data-loss]");
     if (lossEl && Math.floor(time * 4) !== Math.floor((time - dt) * 4)) {
       loss = loss > 0.07 ? loss * 0.985 : 0.42;
